@@ -185,11 +185,27 @@ nav#nav:before{content:'◈ STUDION';font-size:23px;letter-spacing:-.8px;padding
 .campus-picker-backdrop{position:fixed;inset:0;z-index:99999;background:#030511d9;backdrop-filter:blur(9px);display:grid;place-items:center;padding:18px}
 .campus-picker{width:min(900px,96vw);max-height:88vh;overflow:auto;background:linear-gradient(145deg,#11132b,#090d1e);border:1px solid #9b5be9;border-radius:20px;padding:20px;box-shadow:0 20px 80px #000b,0 0 35px #8b42d755;color:#f4efff}
 .campus-picker .row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.campus-picker .muted{display:block;margin-top:5px;color:#aaa7c5;font-size:12px}
-.campus-picker-search{display:flex;gap:10px;margin:18px 0}.campus-picker-search input{flex:1;min-width:0}
 .campus-picker-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:14px 0}
-.campus-photo-option{display:flex;flex-direction:column;gap:7px;text-align:left;padding:8px;border:1px solid #35345d;border-radius:12px;background:#11182d;color:#f5f1ff;cursor:pointer;min-width:0}
-.campus-photo-option:hover{border-color:#bb72ff;box-shadow:0 0 18px #9c4dff55}.campus-photo-option img{width:100%;height:116px;object-fit:cover;border-radius:8px;background:#080b18}.campus-photo-option span{font-size:11px;line-height:1.35;overflow-wrap:anywhere}.campus-photo-option small{color:#c48aff;font-size:10px}
 @media(max-width:600px){.campus-picker-search{flex-direction:column}.campus-picker{padding:14px}.campus-picker-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Dashboard subject attendance cards: increase readability and tap targets. */
+@media(min-width:561px){
+ .dv-subject-grid{gap:11px!important}
+ .dv-subject-card{padding:13px 14px!important;gap:7px 10px!important;min-height:92px}
+ .dv-subject-icon{width:38px!important;height:38px!important;font-size:21px!important}
+ .dv-subject-name b{font-size:13px!important;line-height:1.3}
+ .dv-subject-name small{font-size:10px!important;margin-top:3px}
+ .dv-subject-card>strong{font-size:14px!important}
+ .dv-subject-card .progress{height:7px!important}
+ .dv-subject-card>small{font-size:10px!important}
+}
+@media(max-width:560px){
+ .dv-subject-grid{gap:8px!important}
+ .dv-subject-card{padding:10px!important;min-height:82px}
+ .dv-subject-name b{font-size:12px!important}
+ .dv-subject-name small,.dv-subject-card>small{font-size:9px!important}
+ .dv-subject-icon{width:34px!important;height:34px!important;font-size:19px!important}
+}
 </style></head><body>
 <nav id="nav"><button class="active" data-page="home">⌂ Dashboard</button><button data-page="attendance">◷ Attendance</button><button data-page="timetable">▦ Timetable</button><button data-page="tasks">☑ Assignments</button><button data-page="planner">✎ Daily planner</button><button data-page="academics">▤ Academics</button><button data-page="exams">▣ Exams</button><button data-page="materials">▧ Materials</button><button data-page="skills">✦ Skill Hub</button><button data-page="progress">◫ Study progress</button><button data-page="expenses">₹ Expenses</button><button data-page="focus">◉ Focus mode</button><button data-page="aiTools">✧ AI Tools</button><button data-page="profile">◎ Profile</button><div class="sidebar-campus" id="sidebar-campus"><img id="sidebar-campus-photo" alt="College campus" loading="lazy"><small>YOUR INSTITUTE</small><b id="sidebar-college">Institute not set</b></div></nav>
 <main id="view"></main><div class="footer">STUDION · Offline-first local storage · Account sync and native reminders require additional configuration.</div>
@@ -337,133 +353,62 @@ async function loadCampusPhoto(){
  const img=document.getElementById('campus-photo'),side=document.getElementById('sidebar-college'),sideImg=document.getElementById('sidebar-campus-photo');
  const college=(d.profile.college||'').trim();
  if(side)side.textContent=college||'Institute not set';
- if(!college){if(img)img.style.display='none';if(sideImg)sideImg.style.display='none';return;}
- if(!img)return;
- img.alt=college+' campus photograph';img.style.display='block';img.style.opacity='.86';
-
- const show=url=>new Promise(resolve=>{
-   const probe=new Image();probe.onload=()=>{
-     img.src=url;img.style.display='block';img.style.opacity='.86';
-     if(sideImg){sideImg.src=url;sideImg.alt=college+' campus';sideImg.style.display='block';}
-     resolve(true);
-   };
-   probe.onerror=()=>resolve(false);probe.referrerPolicy='no-referrer';probe.src=url;
- });
- const clean=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const aliases=[];
- const add=x=>{x=String(x||'').trim();if(x&&!aliases.some(y=>y.toLowerCase()===x.toLowerCase()))aliases.push(x)};
- add(college);
- const m=college.match(/^\s*(IIT|NIT|IIIT)\s*(.*)$/i);
- if(m){const prefix=m[1].toUpperCase(),place=m[2].replace(/[()]/g,' ').replace(/\s+/g,' ').trim();
-   if(prefix==='IIT'){add('Indian Institute of Technology '+place);add('IIT '+place);}
-   if(prefix==='NIT'){add('National Institute of Technology '+place);add('NIT '+place);}
-   if(prefix==='IIIT'){add('International Institute of Information Technology '+place);add('Indian Institute of Information Technology '+place);add('IIIT '+place);}
- }
- if(/bhu|banaras hindu/i.test(college)){add('IIT BHU Varanasi');add('Indian Institute of Technology BHU Varanasi');}
- // A photo explicitly selected by the student always takes priority.
- if(d.profile.campusPhotoUrl&&(!d.profile.campusPhotoCollege||d.profile.campusPhotoCollege===college)){if(await show(d.profile.campusPhotoUrl))return;}
- // First try institute-specific Commons file searches. Only accept results whose filenames
- // contain a distinctive institute/city term; this avoids showing another college's photo.
- for(const alias of aliases){
-   const distinctive=clean(alias).split(' ').filter(w=>w.length>2&&!['indian','institute','technology','information','international','national','of','the','and','university'].includes(w));
-   if(!distinctive.length)continue;
-   for(const suffix of ['campus','academic building','main building']){
-     try{
-       const q='"'+alias+'" '+suffix;
-       const api='https://commons.wikimedia.org/w/api.php?action=query&list=search&srnamespace=6&srsearch='+encodeURIComponent(q)+'&srlimit=18&format=json&origin=*';
-       const r=await fetch(api);if(!r.ok)continue;const data=await r.json();
-       const hits=(data.query?.search||[]).map(x=>x.title).filter(Boolean);
-       const ranked=hits.map(title=>{const t=clean(title);let score=distinctive.reduce((n,w)=>n+(t.includes(w)?5:0),0);if(/campus|academic|main building|administrative building/i.test(t))score+=4;if(/logo|seal|crest|map|poster|diagram|hostel|sports|convocation|event/i.test(t))score-=12;return {title,score};}).filter(x=>x.score>=8).sort((a,b)=>b.score-a.score);
-       for(const hit of ranked){
-         const infoUrl='https://commons.wikimedia.org/w/api.php?action=query&titles='+encodeURIComponent(hit.title)+'&prop=imageinfo&iiprop=url&iiurlwidth=1600&format=json&origin=*';
-         const ir=await fetch(infoUrl);if(!ir.ok)continue;const idata=await ir.json();
-         const pg=Object.values(idata.query?.pages||{})[0],url=pg?.imageinfo?.[0]?.thumburl||pg?.imageinfo?.[0]?.url;
-         if(url&&await show(url))return;
-       }
-     }catch(err){console.warn('Commons campus image search failed for',alias,err);}
-   }
- }
- // Wikipedia's lead image is a secondary institute-specific source when Commons has no
- // well-labelled campus file. Search uses the exact institute name/abbreviation.
- for(const alias of aliases){
-   try{
-     const searchUrl='https://en.wikipedia.org/w/api.php?action=query&list=search&srnamespace=0&srlimit=5&srsearch='+encodeURIComponent('"'+alias+'"')+'&format=json&origin=*';
-     const sr=await fetch(searchUrl);if(!sr.ok)continue;const sd=await sr.json();
-     const results=sd.query?.search||[];
-     const match=results.find(x=>clean(x.title).includes(clean(alias).split(' ').slice(-1)[0]))||results[0];
-     if(!match)continue;
-     const pageUrl='https://en.wikipedia.org/w/api.php?action=query&titles='+encodeURIComponent(match.title)+'&prop=pageimages&piprop=thumbnail&pithumbsize=1600&format=json&origin=*';
-     const pr=await fetch(pageUrl);if(!pr.ok)continue;const pd=await pr.json();
-     const page=Object.values(pd.query?.pages||{})[0],url=page?.thumbnail?.source;
-     if(url&&await show(url))return;
-   }catch(err){console.warn('Wikipedia campus image fallback failed for',alias,err);}
- }
- // If no institute-specific image is available, keep the image hidden rather than
- // incorrectly displaying a photograph of a different IIT/NIT/IIIT.
- img.style.display='none';if(sideImg)sideImg.style.display='none';
-
+ const photo=d.profile.campusPhotoUrl||'';
+ if(img){img.alt=(college||'College')+' campus photograph';if(photo){img.src=photo;img.style.display='block';}else{img.removeAttribute('src');img.style.display='none';}}
+ if(sideImg){if(photo){sideImg.src=photo;sideImg.alt=(college||'College')+' campus';sideImg.style.display='block';}else{sideImg.removeAttribute('src');sideImg.style.display='none';}}
 }
-
 function closeCampusPicker(){document.getElementById('campus-photo-picker')?.remove()}
 function openCampusPicker(){
  closeCampusPicker();
  const college=(d.profile.college||'').trim();
  const modal=document.createElement('div');modal.id='campus-photo-picker';modal.className='campus-picker-backdrop';
- modal.innerHTML=`<section class="campus-picker"><div class="row"><div><b>Choose your campus photo</b><small class="muted">Search for ${esc(college||'your institute')} and select the image to use in your STUDION banner.</small></div><button type="button" id="campus-photo-close">✕</button></div><div class="campus-picker-search"><input id="campus-photo-query" value="${esc((college?college+' campus':'college campus'))}" placeholder="Search institute or campus"><button type="button" class="primary" id="campus-photo-search">Search photos</button></div><div id="campus-photo-results" class="campus-picker-results"><div class="empty">Searching Wikimedia Commons…</div></div><small class="muted">Images are fetched from Wikimedia Commons. Choose a campus photograph; STUDION saves the selection on this device.</small></section>`;
- document.body.appendChild(modal);searchCampusPhotos($('#campus-photo-query').value);
-}
-function commonsJsonp(params,timeoutMs=15000){
- return new Promise((resolve,reject)=>{
-  const callback='studionCommons_'+Date.now()+'_'+Math.random().toString(36).slice(2);
-  const script=document.createElement('script');let finished=false;
-  const cleanup=()=>{if(finished)return;finished=true;clearTimeout(timer);delete window[callback];script.remove();};
-  const timer=setTimeout(()=>{cleanup();reject(new Error('Wikimedia took too long to respond.'));},timeoutMs);
-  window[callback]=data=>{cleanup();resolve(data);};
-  const query=new URLSearchParams({...params,format:'json',callback});
-  script.src='https://commons.wikimedia.org/w/api.php?'+query.toString();
-  script.onerror=()=>{cleanup();reject(new Error('The browser could not load Wikimedia Commons.'));};
-  document.head.appendChild(script);
+ modal.innerHTML=`<section class="campus-picker"><div class="row"><div><b>Choose your campus photo</b><small class="muted">Select a photograph from this device for ${esc(college||'your institute')}.</small></div><button type="button" id="campus-photo-close">✕</button></div><div class="panel" style="margin-top:16px"><label for="campus-photo-file">Choose an image from this device</label><input id="campus-photo-file" type="file" accept="image/*"><small class="muted">JPG, PNG or WEBP. The image is resized and saved locally in this browser. No internet search or upload is used.</small><div id="campus-photo-local-preview" style="margin-top:12px"></div></div><div class="row" style="justify-content:flex-end;margin-top:14px"><button type="button" id="campus-photo-clear">Remove campus photo</button><button type="button" id="campus-photo-close-bottom">Cancel</button></div></section>`;
+ document.body.appendChild(modal);
+ const input=document.getElementById('campus-photo-file'),preview=document.getElementById('campus-photo-local-preview');
+ input.addEventListener('change',async()=>{
+   const file=input.files&&input.files[0];if(!file)return;
+   if(!file.type.startsWith('image/')){alert('Please choose an image file.');input.value='';return;}
+   try{
+     const dataUrl=await compressCampusImage(file);
+     preview.innerHTML=`<img src="${dataUrl}" alt="Campus photo preview" style="width:100%;max-height:230px;object-fit:cover;border-radius:12px;border:1px solid #9b5be9"><div class="row" style="margin-top:10px"><small class="muted">Preview · saved only on this device</small><button type="button" class="primary" id="campus-photo-use">Use this photo</button></div>`;
+     document.getElementById('campus-photo-use').addEventListener('click',()=>{
+       d.profile.campusPhotoUrl=dataUrl;d.profile.campusPhotoSource='device';d.profile.campusPhotoCollege=(d.profile.college||'').trim();
+       try{save();}catch(err){alert('This image is too large for browser storage. Please choose a smaller image.');return;}
+       const img=document.getElementById('campus-photo'),side=document.getElementById('sidebar-campus-photo');
+       if(img){img.src=dataUrl;img.style.display='block';}if(side){side.src=dataUrl;side.style.display='block';}
+       closeCampusPicker();
+     });
+   }catch(err){console.error('Campus image processing failed:',err);alert('Could not read this image. Please choose another JPG, PNG or WEBP file.');}
  });
+ document.getElementById('campus-photo-clear').addEventListener('click',()=>{
+   d.profile.campusPhotoUrl='';d.profile.campusPhotoSource='';d.profile.campusPhotoCollege=(d.profile.college||'').trim();save();
+   const img=document.getElementById('campus-photo'),side=document.getElementById('sidebar-campus-photo');
+   if(img){img.removeAttribute('src');img.style.display='none';}if(side){side.removeAttribute('src');side.style.display='none';}
+   closeCampusPicker();
+ });
+ document.getElementById('campus-photo-close-bottom').addEventListener('click',closeCampusPicker);
 }
-async function searchCampusPhotos(query){
- const box=document.getElementById('campus-photo-results');if(!box)return;
- const term=String(query||'').trim();
- box.innerHTML='<div class="empty">Searching Wikimedia Commons for campus photographs…</div>';
- const searchPage='https://commons.wikimedia.org/w/index.php?search='+encodeURIComponent(term)+'&title=Special:MediaSearch&type=image';
- try{
-  // JSONP avoids browser CORS restrictions that can affect fetch() from local HTML files.
-  const data=await commonsJsonp({action:'query',list:'search',srnamespace:'6',srsearch:term,srlimit:'24'});
-  if(data.error)throw new Error(data.error.info||data.error.code||'Wikimedia search error.');
-  const hits=data.query?.search||[];
-  if(!hits.length){box.innerHTML='<div class="empty">No matching images were found. Try the full college name, for example “IIT (BHU) Varanasi campus”.</div><p><a class="link-pill" href="'+searchPage+'" target="_blank" rel="noopener noreferrer">Open Wikimedia image search ↗</a></p>';return;}
-  const titles=hits.map(x=>x.title).filter(Boolean).slice(0,24).join('|');
-  const idata=await commonsJsonp({action:'query',titles,prop:'imageinfo',iiprop:'url',iiurlwidth:'700'});
-  if(idata.error)throw new Error(idata.error.info||'Wikimedia could not load image previews.');
-  const pages=Object.values(idata.query?.pages||{}).filter(pg=>pg.imageinfo?.[0]?.thumburl||pg.imageinfo?.[0]?.url);
-  if(!pages.length){box.innerHTML='<div class="empty">Images were found, but previews were unavailable.</div><p><a class="link-pill" href="'+searchPage+'" target="_blank" rel="noopener noreferrer">Open Wikimedia image search ↗</a></p>';return;}
-  box.innerHTML=pages.map(pg=>{
-   const ii=pg.imageinfo[0],url=ii.thumburl||ii.url,full=ii.url||url;
-   const source='https://commons.wikimedia.org/wiki/'+encodeURIComponent(pg.title.replace(/ /g,'_'));
-   const name=pg.title.replace(/^File:/,'');
-   return `<button type="button" class="campus-photo-option" data-campus-photo="${esc(full)}" data-campus-source="${esc(source)}"><img src="${esc(url)}" alt="${esc(name)}" loading="lazy"><span>${esc(name)}</span><small>Use this photo</small></button>`;
-  }).join('');
-  box.insertAdjacentHTML('beforeend','<p class="muted" style="grid-column:1/-1">Photographs are provided by Wikimedia Commons. Check the file page for attribution and licence details.</p>');
- }catch(err){
-  console.warn('Campus photo search failed:',err);
-  const reason=err&&err.message?err.message:String(err||'Unknown error');
-  box.innerHTML='<div class="empty"><b>Campus photo search could not load.</b><br>'+esc(reason)+'<br><br>You can open the same search on Wikimedia Commons, or upload a campus photo saved on your device.</div><p><a class="link-pill" href="'+searchPage+'" target="_blank" rel="noopener noreferrer">Open Wikimedia image search ↗</a></p><label class="link-pill" for="campus-photo-upload">Choose a campus photo from this device</label><input id="campus-photo-upload" type="file" accept="image/*" style="display:block;margin:12px 0"><button type="button" id="campus-photo-retry">Retry image search</button>';
-  const retry=document.getElementById('campus-photo-retry');if(retry)retry.addEventListener('click',()=>searchCampusPhotos(term),{once:true});
-  const upload=document.getElementById('campus-photo-upload');if(upload)upload.addEventListener('change',()=>{const file=upload.files&&upload.files[0];if(!file)return;if(file.size>8*1024*1024){box.insertAdjacentHTML('beforeend','<p class="muted">Please choose an image smaller than 8 MB.</p>');return;}const reader=new FileReader();reader.onload=()=>{d.profile.campusPhotoUrl=reader.result;d.profile.campusPhotoSource='User uploaded campus photograph';d.profile.campusPhotoCollege=(d.profile.college||'').trim();save();const img=document.getElementById('campus-photo'),side=document.getElementById('sidebar-campus-photo');if(img){img.src=reader.result;img.style.display='block';}if(side){side.src=reader.result;side.style.display='block';}closeCampusPicker();};reader.onerror=()=>box.insertAdjacentHTML('beforeend','<p class="muted">The selected image could not be read. Please try another file.</p>');reader.readAsDataURL(file);});
- }
+function compressCampusImage(file){
+ return new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read image'));reader.onload=()=>{
+     const source=new Image();source.onerror=()=>reject(new Error('Invalid image'));source.onload=()=>{
+       const max=1400,scale=Math.min(1,max/Math.max(source.width,source.height));
+       const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(source.width*scale));canvas.height=Math.max(1,Math.round(source.height*scale));
+       const ctx=canvas.getContext('2d');ctx.drawImage(source,0,0,canvas.width,canvas.height);
+       let quality=.82,data=canvas.toDataURL('image/jpeg',quality);
+       while(data.length>650000&&quality>.48){quality-=.08;data=canvas.toDataURL('image/jpeg',quality);}
+       if(data.length>900000){const smaller=document.createElement('canvas');smaller.width=Math.round(canvas.width*.72);smaller.height=Math.round(canvas.height*.72);smaller.getContext('2d').drawImage(canvas,0,0,smaller.width,smaller.height);data=smaller.toDataURL('image/jpeg',.55);}
+       resolve(data);
+     };source.src=reader.result;
+   };reader.readAsDataURL(file);
+ });
 }
 document.addEventListener('click',e=>{
  const t=e.target.closest('button');if(!t)return;
  if(t.id==='find-campus-photo'){openCampusPicker();return;}
  if(t.id==='campus-photo-close'){closeCampusPicker();return;}
- if(t.id==='campus-photo-search'){searchCampusPhotos(document.getElementById('campus-photo-query')?.value.trim()||((d.profile.college||'')+' campus'));return;}
- if(t.dataset.campusPhoto){const url=t.dataset.campusPhoto,source=t.dataset.campusSource||'';d.profile.campusPhotoUrl=url;d.profile.campusPhotoSource=source;d.profile.campusPhotoCollege=(d.profile.college||'').trim();save();const img=document.getElementById('campus-photo'),side=document.getElementById('sidebar-campus-photo');if(img){img.src=url;img.style.display='block';}if(side){side.src=url;side.style.display='block';}closeCampusPicker();return;}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCampusPicker();if(e.key==='Enter'&&e.target.id==='campus-photo-query')searchCampusPhotos(e.target.value.trim());});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCampusPicker();});
 function render(){try{document.body.classList.toggle('dashboard-active',page==='home');applyTheme();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('#view').innerHTML=({home,attendance,timetable,tasks,planner,academics,exams,materials,skills,progress:studyProgress,expenses,focus,aiTools,profile})[page]();if(page==='planner')plans();if(page==='home')loadCampusPhoto();else{let side=document.getElementById('sidebar-college');if(side)side.textContent=d.profile.college||'Institute not set'}}catch(err){console.error('STUDION render failed:',err);$('#view').innerHTML='<section class="panel"><h2>STUDION could not load this page</h2><p class="muted">Your saved data has not been deleted. Export a backup before making further changes. Reload the page after updating the app.</p><small>'+esc(err&&err.message?err.message:'Unknown display error')+'</small></section>'}}
 $('#nav').addEventListener('click',e=>{let b=e.target.closest('[data-page]');if(b){page=b.dataset.page;render()}});
 $('#view').addEventListener('click',async e=>{let b=e.target.closest('button');if(!b)return;if(b.dataset.go){page=b.dataset.go;render();return;}if(b.id==='focus-start'){startFocus();return}if(b.id==='focus-reset'){stopFocus();let mode=$('#focus-mode')?.value||focusTimer.mode,mins=Number($('#focus-duration')?.value)||25;focusTimer.mode=mode;focusTimer.total=mins*60;focusTimer.remaining=focusTimer.total;updateFocusDisplay();return}if(b.id==='google-config'){alert('Google login is not active yet. It requires a Firebase project, OAuth client ID and secure account configuration.');return}
