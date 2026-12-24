@@ -259,15 +259,20 @@ function weeklyMatrix(){
  if(!all.length)return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div><div class="empty">Add recurring classes to build your weekly timetable.</div><small class="muted">Colour-coded by subject · venues shown inside each class · Sunday is omitted from the default grid.</small></section>`;
  const toMin=t=>{let [h,m]=t.split(':').map(Number);return h*60+m},fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  const minStart=Math.min(...all.map(c=>toMin(c.start))),maxEnd=Math.max(...all.map(c=>toMin(c.end)));
- // Morning periods use :00 boundaries. Afternoon periods use :30 boundaries
- // (e.g. 13:30–14:30, 14:30–15:30, 15:30–16:30).
+ // Use ONE-hour periods, not every :00 and :30 boundary.
+ // Morning: 08:00–09:00, 09:00–10:00 ... 12:00–13:00.
+ // Afternoon: 13:30–14:30, 14:30–15:30, 15:30–16:30 ...
+ // This prevents a 14:30 class being split across 14:00–15:00 and 15:00–16:00.
  const boundaries=new Set([minStart,maxEnd]);
- for(let t=Math.floor(minStart/60)*60;t<=maxEnd;t+=60){
-   if(t>=minStart&&t<=maxEnd)boundaries.add(t);
-   const half=t+30;if(half>=minStart&&half<=maxEnd)boundaries.add(half);
+ const afternoonStart=13*60+30;
+ for(let t=0;t<=24*60;t+=60){
+   if(t<afternoonStart && t>=minStart && t<=maxEnd) boundaries.add(t);
  }
- // Ensure the requested afternoon hourly grid is explicitly represented.
- for(let t=13*60+30;t<maxEnd;t+=60)if(t>=minStart){boundaries.add(t);boundaries.add(Math.min(t+60,maxEnd));}
+ for(let t=afternoonStart;t<=24*60;t+=60){
+   if(t>=minStart && t<=maxEnd) boundaries.add(t);
+ }
+ // Include the lunch transition only when it falls inside the displayed range.
+ if(afternoonStart>minStart&&afternoonStart<maxEnd) boundaries.add(afternoonStart);
  const sorted=[...boundaries].filter(t=>t>=minStart&&t<=maxEnd).sort((a,b)=>a-b);
  const slots=[];for(let i=0;i<sorted.length-1;i++){let a=sorted[i],b=sorted[i+1];if(b>a)slots.push({start:a,end:b});}
  const cellFor=(day,slot)=>{
