@@ -234,11 +234,34 @@ const branchArtwork=(branch)=>{let m=branchMeta(branch),kind=m.code;const art={C
 function weeklyMatrix(){
  const palette=['#2563eb','#0d9488','#7c3aed','#d97706','#db2777','#0891b2','#65a30d','#9333ea'];
  const subjectColor=sub=>{let n=0;for(const ch of String(sub||''))n=(n*31+ch.charCodeAt(0))>>>0;return palette[n%palette.length]};
- const all=[...d.classes].sort((a,b)=>a.start.localeCompare(b.start));
- const slots=[];for(const c of all){const key=c.start+'_'+c.end;if(!slots.some(x=>x.key===key))slots.push({key,start:c.start,end:c.end});}
- slots.sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end));
- const body=slots.map(slot=>`<tr><th class="matrix-time">${esc(slot.start)}–${esc(slot.end)}</th>${days.slice(0,6).map(day=>{let cs=all.filter(c=>c.day===day&&c.start===slot.start&&c.end===slot.end);return `<td>${cs.map(c=>{let sub=d.subjects.find(x=>x.id===c.sub);return `<div class="matrix-class-cell" style="--cell-color:${subjectColor(c.sub)};padding:7px 4px;margin:2px;border-radius:5px"><b>${esc(sub?.code||sub?.name||'Class')}</b><small>${esc(sub?.name||'')}</small><small>${esc(c.room||'Venue TBA')}${c.isLab?' · LAB':''}</small></div>`}).join('')||'<span class="matrix-free">—</span>'}</td>`}).join('')}</tr>`).join('');
- return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div>${slots.length?`<div class="matrix-table-wrap"><table class="matrix-table"><thead><tr><th>Time</th>${days.slice(0,6).map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:'<div class="empty">Add recurring classes to build your weekly timetable.</div>'}<small class="muted">Colour-coded by subject · venues shown inside each class · Sunday is omitted from the default grid.</small></section>`
+ const all=[...d.classes].filter(c=>c.start&&c.end&&c.end>c.start).sort((a,b)=>a.start.localeCompare(b.start));
+ if(!all.length)return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div><div class="empty">Add recurring classes to build your weekly timetable.</div><small class="muted">Colour-coded by subject · venues shown inside each class · Sunday is omitted from the default grid.</small></section>`;
+ const toMin=t=>{let [h,m]=t.split(':').map(Number);return h*60+m},fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const minStart=Math.min(...all.map(c=>toMin(c.start))),maxEnd=Math.max(...all.map(c=>toMin(c.end)));
+ // Use one-hour periods, aligned to the first class's minute offset (e.g. 14:30–15:30).
+ const offset=minStart%60,gridStart=Math.floor(minStart/60)*60+offset,gridEnd=Math.ceil((maxEnd-offset)/60)*60+offset;
+ const slots=[];for(let t=gridStart;t<gridEnd;t+=60)slots.push({start:t,end:t+60});
+ const dayCells=day=>{
+  const classes=all.filter(c=>c.day===day).map(c=>({...c,_start:toMin(c.start),_end:toMin(c.end)}));
+  const occupied=new Set();let html='';
+  slots.forEach((slot,i)=>{
+   if(occupied.has(i))return;
+   const starting=classes.filter(c=>c._start>=slot.start&&c._start<slot.end);
+   const active=classes.filter(c=>c._start<slot.end&&c._end>slot.start);
+   if(!active.length){html+='<td><span class="matrix-free">—</span></td>';return;}
+   // Place each class once at its first intersecting hourly slot; span full periods when possible.
+   const cards=active.filter(c=>c._start>=slot.start&&c._start<slot.end);
+   if(!cards.length){html+='<td><span class="matrix-free">Continues</span></td>';return;}
+   let rowspan=1;
+   if(cards.length===1){const c=cards[0],aligned=(c._start-slot.start)%60===0&& (c._end-slot.start)%60===0; if(aligned)rowspan=Math.max(1,Math.round((c._end-c._start)/60));}
+   rowspan=Math.min(rowspan,slots.length-i);
+   for(let k=1;k<rowspan;k++)occupied.add(i+k);
+   html+=`<td ${rowspan>1?`rowspan="${rowspan}"`:''}>${cards.map(c=>{let sub=d.subjects.find(x=>x.id===c.sub);return `<div class="matrix-class-cell" style="--cell-color:${subjectColor(c.sub)};padding:8px 5px;margin:2px;border-radius:6px;min-height:${rowspan>1?Math.max(64,rowspan*64-14):48}px;display:flex;flex-direction:column;justify-content:center"><b>${esc(sub?.code||sub?.name||'Class')}</b><small>${esc(sub?.name||'')}</small><small>${esc(c.start)}–${esc(c.end)}</small><small>${esc(c.room||'Venue TBA')}${c.isLab?' · LAB':''}</small></div>`}).join('')}</td>`;
+  });
+  return html;
+ };
+ const body=slots.map(slot=>`<tr><th class="matrix-time">${esc(fmt(slot.start))}–${esc(fmt(slot.end))}</th>${days.slice(0,6).map(day=>dayCells(day)).join('')}</tr>`).join('');
+ return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div><div class="matrix-table-wrap"><table class="matrix-table"><thead><tr><th>Time</th>${days.slice(0,6).map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div><small class="muted">Fixed one-hour time slots · longer classes span consecutive slots · colour-coded by subject with venues shown.</small></section>`
 }
 function heroIdentity(branch){const code=branchMeta(branch).code;const map={CSE:['⌘','Computer Science','Build software, systems and intelligent applications'],ECE:['◈','Electronics & Communication','Design chips, circuits and connected systems'],EEE:['ϟ','Electrical Engineering','Explore power, machines and energy systems'],EIE:['◎','Instrumentation Engineering','Measure, control and automate processes'],CE:['⌂','Civil Engineering','Design infrastructure and resilient structures'],CHE:['⚗','Chemical Engineering','Understand processes, materials and reactions'],ME:['⚙','Mechanical Engineering','Design machines and mechanical systems'],MnC:['∑','Mathematics & Computing','Connect mathematical thinking with computation'],META:['◆','Metallurgical Engineering','Explore metals, materials and manufacturing'],PHARMA:['✚','Pharmaceutical Engineering','Learn formulation and pharmaceutical processes'],PHY:['⚛','Physics','Explore matter, energy and the laws of nature']};return map[code]||['✦','Your Academic Journey','Build skills, track progress and keep moving forward']}
 function home(){
