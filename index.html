@@ -250,15 +250,26 @@ const branchMeta=(branch)=>{let b=(branch||'').toLowerCase();const entries=[
 ];let hit=entries.find(x=>b===x[0])||entries.find(x=>b.includes(x[0])||x[0].includes(b));return hit?{code:hit[1],icon:hit[2]}:{code:(branch||'STUDION').replace(/[^A-Za-z]/g,'').slice(0,4).toUpperCase()||'STUDION',icon:'✦'}};
 const branchArtwork=(branch)=>{let m=branchMeta(branch),kind=m.code;const art={CSE:`<rect x="52" y="38" width="126" height="88" rx="10"/><path d="M87 140h56M115 126v14M66 57h98M66 70h98M66 83h58"/><path d="M82 98l12 10 18-22"/><circle cx="158" cy="98" r="8"/>`,ECE:`<rect x="70" y="35" width="90" height="100" rx="12"/><path d="M85 50h60v70H85zM52 62h18m90 0h18M52 108h18m90 0h18M115 17v18m0 100v18M92 76h46v30H92z"/><path d="M103 91h24m-12-12v24"/>`,EEE:`<path d="M116 20L65 94h40l-10 63 55-82h-40z"/><path d="M35 53h28m106 0h28M35 128h28m106 0h28"/>`,EIE:`<rect x="57" y="43" width="118" height="86" rx="10"/><path d="M70 89h20l12-23 18 48 15-34 12 9h15M116 20v23m0 86v24M35 86h22m118 0h22"/>`,CE:`<path d="M48 145V70l68-42 68 42v75M35 145h162M68 145V90h35v55m20 0V78h35v67"/><path d="M48 70h136M116 28v117"/>`,CHE:`<path d="M92 30h48M103 30v43l-42 68q-7 12 8 12h94q15 0 8-12l-42-68V30M80 116h80"/><circle cx="94" cy="126" r="5"/><circle cx="128" cy="139" r="4"/><circle cx="143" cy="117" r="5"/>`,ME:`<circle cx="116" cy="88" r="49"/><circle cx="116" cy="88" r="17"/><path d="M116 18v20m0 100v20M46 88h20m100 0h20M67 39l14 14m70 70 14 14M165 39l-14 14M67 137l14-14"/>`,MnC:`<path d="M40 45h150M40 88h150M40 131h150M65 25v125M115 25v125M165 25v125"/><path d="M55 115l28-42 28 18 28-42 28 22"/><circle cx="83" cy="73" r="5"/><circle cx="111" cy="91" r="5"/><circle cx="139" cy="49" r="5"/>`,META:`<path d="M45 137l34-78 37 46 34-70 37 102z"/><path d="M62 119h112M75 91h94M91 65h67"/><path d="M116 24v120"/>`,PHARMA:`<g transform="rotate(-35 116 88)"><rect x="61" y="64" width="110" height="48" rx="24"/><path d="M116 64v48"/><path d="M74 88h30"/></g><circle cx="62" cy="43" r="6"/><circle cx="174" cy="132" r="8"/>`,PHY:`<ellipse cx="116" cy="88" rx="76" ry="30"/><ellipse cx="116" cy="88" rx="76" ry="30" transform="rotate(60 116 88)"/><ellipse cx="116" cy="88" rx="76" ry="30" transform="rotate(-60 116 88)"/><circle cx="116" cy="88" r="9"/>`};let shape=art[kind]||art.CSE;return `<svg class="branch-illustration" viewBox="0 0 232 176" fill="none" stroke="var(--hero-accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}<circle cx="30" cy="30" r="3" fill="var(--hero-accent)"/><circle cx="202" cy="145" r="4" fill="var(--hero-accent)"/></svg>`}
 function weeklyMatrix(){
- const palette=['#2563eb','#0d9488','#7c3aed','#d97706','#db2777','#0891b2','#65a30d','#9333ea'];
- const subjectColor=sub=>{let n=0;for(const ch of String(sub||''))n=(n*31+ch.charCodeAt(0))>>>0;return palette[n%palette.length]};
+ // Assign each distinct subject a unique colour in this timetable (avoid hash collisions).
+ const palette=['#2563eb','#0d9488','#7c3aed','#d97706','#db2777','#0891b2','#65a30d','#9333ea','#c026d3','#b45309','#0284c7','#4f46e5'];
+ const subjectIds=[...new Set(d.classes.map(c=>c.sub).filter(Boolean))];
+ const subjectColors=new Map(subjectIds.map((id,i)=>[id,palette[i%palette.length]]));
+ const subjectColor=id=>subjectColors.get(id)||'#64748b';
  const all=[...d.classes].filter(c=>c.start&&c.end&&c.end>c.start).sort((a,b)=>a.start.localeCompare(b.start));
  if(!all.length)return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div><div class="empty">Add recurring classes to build your weekly timetable.</div><small class="muted">Colour-coded by subject · venues shown inside each class · Sunday is omitted from the default grid.</small></section>`;
  const toMin=t=>{let [h,m]=t.split(':').map(Number);return h*60+m},fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
  const minStart=Math.min(...all.map(c=>toMin(c.start))),maxEnd=Math.max(...all.map(c=>toMin(c.end)));
- // Build consecutive one-hour rows, anchored to the first class's minute offset.
- const offset=minStart%60,gridStart=Math.floor(minStart/60)*60+offset,gridEnd=gridStart+Math.ceil((maxEnd-gridStart)/60)*60;
- const slots=[];for(let t=gridStart;t<gridEnd;t+=60)slots.push({start:t,end:t+60});
+ // Morning periods use :00 boundaries. Afternoon periods use :30 boundaries
+ // (e.g. 13:30–14:30, 14:30–15:30, 15:30–16:30).
+ const boundaries=new Set([minStart,maxEnd]);
+ for(let t=Math.floor(minStart/60)*60;t<=maxEnd;t+=60){
+   if(t>=minStart&&t<=maxEnd)boundaries.add(t);
+   const half=t+30;if(half>=minStart&&half<=maxEnd)boundaries.add(half);
+ }
+ // Ensure the requested afternoon hourly grid is explicitly represented.
+ for(let t=13*60+30;t<maxEnd;t+=60)if(t>=minStart){boundaries.add(t);boundaries.add(Math.min(t+60,maxEnd));}
+ const sorted=[...boundaries].filter(t=>t>=minStart&&t<=maxEnd).sort((a,b)=>a-b);
+ const slots=[];for(let i=0;i<sorted.length-1;i++){let a=sorted[i],b=sorted[i+1];if(b>a)slots.push({start:a,end:b});}
  const cellFor=(day,slot)=>{
   const active=all.filter(c=>c.day===day&&toMin(c.start)<slot.end&&toMin(c.end)>slot.start);
   if(!active.length)return `<span class="matrix-free">—</span>`;
@@ -268,7 +279,7 @@ function weeklyMatrix(){
   }).join('');
  };
  const body=slots.map(slot=>`<tr><th class="matrix-time">${esc(fmt(slot.start))}–${esc(fmt(slot.end))}</th>${days.slice(0,6).map(day=>`<td>${cellFor(day,slot)}</td>`).join('')}</tr>`).join('');
- return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div><div class="matrix-table-wrap"><table class="matrix-table"><thead><tr><th>Time</th>${days.slice(0,6).map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div><small class="muted">One-hour slots · classes continue across consecutive periods · colour-coded by subject with venues shown.</small></section>`
+ return `<section class="panel weekly-matrix"><div class="row"><b>Weekly timetable</b><button data-go="timetable">Edit timetable →</button></div><div class="matrix-table-wrap"><table class="matrix-table"><thead><tr><th>Time</th>${days.slice(0,6).map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div><small class="muted">One-hour periods · afternoon slots start at :30 · colour-coded uniquely by subject with venues shown.</small></section>`
 }
 function heroIdentity(branch){const code=branchMeta(branch).code;const map={CSE:['⌘','Computer Science','Build software, systems and intelligent applications'],ECE:['◈','Electronics & Communication','Design chips, circuits and connected systems'],EEE:['ϟ','Electrical Engineering','Explore power, machines and energy systems'],EIE:['◎','Instrumentation Engineering','Measure, control and automate processes'],CE:['⌂','Civil Engineering','Design infrastructure and resilient structures'],CHE:['⚗','Chemical Engineering','Understand processes, materials and reactions'],ME:['⚙','Mechanical Engineering','Design machines and mechanical systems'],MnC:['∑','Mathematics & Computing','Connect mathematical thinking with computation'],META:['◆','Metallurgical Engineering','Explore metals, materials and manufacturing'],PHARMA:['✚','Pharmaceutical Engineering','Learn formulation and pharmaceutical processes'],PHY:['⚛','Physics','Explore matter, energy and the laws of nature']};return map[code]||['✦','Your Academic Journey','Build skills, track progress and keep moving forward']}
 function home(){
